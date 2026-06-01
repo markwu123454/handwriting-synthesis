@@ -1,104 +1,125 @@
 ![](img/banner.svg)
 # Handwriting Synthesis
-Implementation of the handwriting synthesis experiments in the paper <a href="https://arxiv.org/abs/1308.0850">Generating Sequences with Recurrent Neural Networks</a> by Alex Graves.  The implementation closely follows the original paper, with a few slight deviations, and the generated samples are of similar quality to those presented in the paper.
 
-> **Now runs on PyTorch.** This project was originally written in TensorFlow 1.x.
-> It has been migrated to PyTorch — see [PyTorch migration](#pytorch-migration)
-> below. The original TF1 source is kept for reference (`rnn.py`, `rnn_cell.py`,
-> `rnn_ops.py`, `tf_base_model.py`, `tf_utils.py`).
+A PyTorch implementation of the handwriting-synthesis experiments in
+[Generating Sequences with Recurrent Neural Networks](https://arxiv.org/abs/1308.0850)
+by Alex Graves. A three-layer LSTM with a Gaussian-window attention mechanism
+and a mixture-density output learns to write arbitrary text in cursive, with
+control over neatness (*bias*) and style (*priming*).
 
-Web demo is available <a href="https://seanvasquez.com/handwriting-generation/">here</a>.
+> Originally written in TensorFlow 1.x; ported to PyTorch and packaged as an
+> installable module. The pretrained weights ship with the package, so neither
+> training nor TensorFlow is required to generate samples.
+
+## Installation
+
+```bash
+pip install -e .
+# optional extras:
+#   pip install -e ".[viz]"     # matplotlib renderer (drawing.draw)
+#   pip install -e ".[train]"   # pandas + scikit-learn, for training
+```
+
+Requires Python ≥ 3.8 and PyTorch ≥ 1.10. A pretrained model is bundled at
+`handwriting_synthesis/weights/model-17900.pt`.
 
 ## Usage
+
+### Python
+
 ```python
-lines = [
-    "Now this is a story all about how",
-    "My life got flipped turned upside down",
-    "And I'd like to take a minute, just sit right there",
-    "I'll tell you how I became the prince of a town called Bel-Air",
-]
-biases = [.75 for i in lines]
-styles = [9 for i in lines]
-stroke_colors = ['red', 'green', 'black', 'blue']
-stroke_widths = [1, 2, 1, 2]
+from handwriting_synthesis import Hand
 
 hand = Hand()
+
+lines = [
+    "Handwriting synthesis in PyTorch",
+    "powered by a recurrent neural network",
+]
 hand.write(
-    filename='img/usage_demo.svg',
+    filename='output.svg',
     lines=lines,
-    biases=biases,
-    styles=styles,
-    stroke_colors=stroke_colors,
-    stroke_widths=stroke_widths
+    biases=[0.75, 0.75],            # higher bias -> neater
+    styles=[9, 9],                  # optional: prime with a writer style (0-12)
+    stroke_colors=['black', 'blue'],
+    stroke_widths=[1, 2],
 )
 ```
-![](img/usage_demo.svg)
 
-Currently, the `Hand` class must be imported from `demo.py`.  If someone would like to package this project to make it more usable, please [contribute](#contribute).
+Each line must be at most 75 characters and use the supported character set
+(defined in `handwriting_synthesis/drawing.py`).
 
-A pretrained model is included, but if you'd like to train your own, read <a href='https://github.com/sjvasquez/handwriting-synthesis/tree/master/data/raw'>these instructions</a>.
+### Command line
 
-## PyTorch migration
-
-The model was ported from TensorFlow 1.x to PyTorch. The pretrained weights are
-reused: `convert_weights.py` reads the original TF checkpoint and writes
-`checkpoints/model-17900.pt` (already committed, so **TensorFlow is not required
-to run the model**).
-
-| Concern | TF1 (original) | PyTorch (current) |
-| --- | --- | --- |
-| Attention cell | `rnn_cell.py` | `torch_rnn_cell.py` |
-| Model / loss / sampling | `rnn.py`, `rnn_ops.py`, `tf_base_model.py` | `torch_rnn.py`, `torch_train.py` |
-| User-facing API | `demo.py` (`Hand`) | `demo.py` (`Hand`) — unchanged interface |
-
-Key conversion detail: TF's `LSTMCell` uses gate order `[i, j, f, o]` and adds
-`forget_bias=1.0` to the forget gate, while `torch.nn.LSTMCell` uses `[i, f, g, o]`
-with no implicit forget bias. `convert_weights.py` reorders the gate blocks and
-folds the `+1` into `bias_ih`.
-
-### Verifying the migration
-
-`verify_migration.py` builds an **independent NumPy reference** of the original
-forward pass (reading the raw checkpoint in TF's native gate order, sharing no
-code with the PyTorch model) and compares it against the port:
-
-```
-python convert_weights.py     # one-time: TF checkpoint -> model-17900.pt  (needs tensorflow)
-python verify_migration.py    # compares NumPy reference vs PyTorch
+```bash
+handwriting-synthesis "hello world" -o hello.svg --style 9 --bias 0.75
 ```
 
-Results — the two implementations agree to float32 precision:
+Runnable scripts are in [`examples/`](examples) (`usage.py`, `demos.py`).
 
-* **Teacher-forced GMM parameters** (deterministic): max abs diff ≈ `2e-5`
-* **Autoregressive sampling** with shared injected randomness: identical stroke
-  count (615/615) and max abs diff ≈ `4e-5`
+## How it works
 
-The side-by-side render (`verification.png`) is pixel-identical between the
-original-weights reference and the PyTorch port.
+- **bias** controls neatness: higher values sample closer to the distribution
+  mode, giving tidier handwriting; `0` is unbiased (messier, more varied).
+- **priming / style** conditions generation on one of 13 reference writers
+  (`styles[i]` in `0..12`), transferring that writer's style. Omit `styles` to
+  let the model write in an arbitrary style.
 
 ## Demonstrations
-Below are a few hundred samples from the model, including some samples demonstrating the effect of priming and biasing the model.  Loosely speaking, biasing controls the neatness of the samples and priming controls the style of the samples. The code for these demonstrations can be found in `demo.py`.
+Below are samples demonstrating the effect of priming and biasing the model.
+Loosely speaking, biasing controls neatness and priming controls style. The code
+is in [`examples/demos.py`](examples/demos.py).
 
-### Demo #1:
-The following samples were generated with a fixed style and fixed bias.
+### Demo #1
+Fixed style, fixed bias.
 
 **Smash Mouth – All Star (<a href="https://www.azlyrics.com/lyrics/smashmouth/allstar.html">lyrics</a>)**
 ![](img/all_star.svg)
 
 ### Demo #2
-The following samples were generated with varying style and fixed bias.  Each verse is generated in a different style.
+Varying style, fixed bias — each verse in a different style.
 
 **Vanessa Carlton – A Thousand Miles (<a href="https://www.azlyrics.com/lyrics/vanessacarlton/athousandmiles.html">lyrics</a>)**
 ![](img/downtown.svg)
 
 ### Demo #3
-The following samples were generated with a fixed style and varying bias.  Each verse has a lower bias than the previous, with the last verse being unbiased.
+Fixed style, varying bias — each verse has a lower bias than the previous, the last unbiased.
 
 **Leonard Cohen – Hallelujah (<a href="https://www.youtube.com/watch?v=dQw4w9WgXcQ">lyrics</a>)**
 ![](img/give_up.svg)
 
-## Contribute
-This project was intended to serve as a reference implementation for a research paper, but since the results are of decent quality, it may be worthwile to make the project more broadly usable.  I plan to continue focusing on the machine learning side of things.  That said, I'd welcome contributors who can:
+## Training
+The pretrained weights are included, so training is optional. To train from
+scratch you need the IAM online handwriting dataset (see
+[`data/raw/readme.md`](data/raw/readme.md)), then:
 
-  - Package this, and otherwise make it look more like a usable software project and less like research code.
-  - Add support for more sophisticated drawing, animations, or anything else in this direction.  Currently, the project only creates some simple svg files.
+```bash
+python -m handwriting_synthesis.prepare_data   # build data/processed/*.npy
+python -m handwriting_synthesis.train          # RMSProp + mixture-density NLL
+```
+
+## Project layout
+
+```
+handwriting_synthesis/
+    cell.py          # LSTM + Gaussian-window attention cell
+    model.py         # model, mixture-density loss, autoregressive sampler
+    hand.py          # Hand: text -> SVG (high-level API)
+    drawing.py       # stroke <-> coordinate utilities, character set
+    train.py         # training loop
+    prepare_data.py  # IAM dataset preprocessing
+    data.py          # batching helper
+    cli.py           # `handwriting-synthesis` console entry point
+    weights/         # pretrained model-17900.pt
+    styles/          # reference writer styles for priming
+examples/            # runnable usage examples
+```
+
+## Provenance
+This is a fork ported from the original TensorFlow 1.x implementation. The
+pretrained TF checkpoint was converted to PyTorch — handling the LSTM gate-order
+(`[i, j, f, o]` → `[i, f, g, o]`) and `forget_bias=1.0` differences — and the
+port was verified against an independent NumPy reference rebuilt from the
+original weights: teacher-forced outputs and seeded autoregressive sampling
+matched to float32 precision (≈1e-5). The migration and verification tooling
+live in the git history.

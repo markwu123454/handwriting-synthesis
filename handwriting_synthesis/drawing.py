@@ -1,7 +1,5 @@
-from __future__ import print_function
 from collections import defaultdict
 
-import matplotlib.pyplot as plt
 import numpy as np
 from scipy.signal import savgol_filter
 from scipy.interpolate import interp1d
@@ -173,18 +171,22 @@ def draw(
     if align_strokes:
         strokes[:, :2] = align(strokes[:, :2])
 
+    # matplotlib is an optional dependency, imported lazily so the core package
+    # (svg output) does not require it.
+    import matplotlib.pyplot as plt
+
     fig, ax = plt.subplots(figsize=(12, 3))
 
     stroke = []
     for x, y, eos in strokes:
         stroke.append((x, y))
         if eos == 1:
-            coords = zip(*stroke)
-            ax.plot(coords[0], coords[1], 'k')
+            xs, ys = zip(*stroke)
+            ax.plot(xs, ys, 'k')
             stroke = []
     if stroke:
-        coords = zip(*stroke)
-        ax.plot(coords[0], coords[1], 'k')
+        xs, ys = zip(*stroke)
+        ax.plot(xs, ys, 'k')
         stroke = []
 
     ax.set_xlim(-50, 600)

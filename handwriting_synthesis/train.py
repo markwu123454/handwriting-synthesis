@@ -1,8 +1,6 @@
-"""PyTorch training loop for the handwriting-synthesis model.
+"""Training loop for the handwriting-synthesis model.
 
-This ports the training side of the original ``rnn.py`` / ``tf_base_model.py``.
-It is a streamlined, single-file trainer that keeps the essential algorithm and
-hyperparameters of the original:
+A streamlined, single-file trainer with the model's core training recipe:
 
   * mixture-density negative-log-likelihood loss (``HandwritingRNN.nll``)
   * RMSProp(decay=0.9, momentum=0.9) with element-wise gradient clipping at 10
@@ -10,18 +8,20 @@ hyperparameters of the original:
 
 Note: running this requires the processed IAM dataset in ``data/processed/``
 (``x.npy``, ``x_len.npy``, ``c.npy``, ``c_len.npy``), produced by
-``prepare_data.py``.  The pretrained weights shipped in the repo were converted
-from the original TF checkpoint via ``convert_weights.py`` – this script is only
-needed to train from scratch.
+``handwriting_synthesis.prepare_data``.  Pretrained weights ship with the
+package, so this is only needed to train from scratch.
+
+Run as a module from the repo root::
+
+    python -m handwriting_synthesis.train
 """
 import os
 
 import numpy as np
 import torch
 
-import drawing
-from data_frame import DataFrame
-from torch_rnn import HandwritingRNN
+from .data import DataFrame
+from .model import HandwritingRNN
 
 
 class DataReader(object):

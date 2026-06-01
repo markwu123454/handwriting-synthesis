@@ -1,12 +1,12 @@
-matplotlib>=2.1.0
+# Core runtime dependencies.
+#
+# Preferred install (editable, with optional extras):
+#   pip install -e ".[viz,train]"
+#
+# 'viz'   adds matplotlib (drawing.draw matplotlib renderer)
+# 'train' adds pandas + scikit-learn (training data pipeline)
+
+torch>=1.10.0
 numpy>=1.16.0
-pandas>=0.22.0
-scikit-learn>=0.19.1
 scipy>=1.0.0
 svgwrite>=1.1.12
-torch>=1.10.0
-
-# TensorFlow is NOT required to run or train the PyTorch model. It is only
-# needed if you want to re-run convert_weights.py to regenerate
-# checkpoints/model-17900.pt from the original TF1 checkpoint:
-#   tensorflow-cpu>=2.0.0

@@ -8,5 +8,18 @@ predictions
 
 __pycache__/
 *.pyc
+
+# packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# generated sample outputs
 output.svg
 output.png
+ci.svg
+usage_demo.svg
+all_star.svg
+downtown.svg
+give_up.svg

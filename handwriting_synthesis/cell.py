@@ -19,11 +19,11 @@ The output layer is a Mixture Density Network (``gmm``) producing the
 parameters of a mixture of ``num_output`` bivariate Gaussians plus a Bernoulli
 end-of-stroke probability.
 
-Weight conventions (see ``convert_weights.py``):
-  * TF ``LSTMCell`` uses gate order ``[i, j, f, o]`` and adds ``forget_bias=1.0``
-    to the forget gate.  ``torch.nn.LSTMCell`` uses ``[i, f, g, o]`` and no
-    implicit forget bias, so the conversion reorders the gates and folds the
-    ``+1`` into the (single) ``bias_ih`` term.
+Weight conventions:
+  * ``torch.nn.LSTMCell`` uses gate order ``[i, f, g, o]``; the pretrained
+    weights were converted from a model whose ``LSTMCell`` used ``[i, j, f, o]``
+    with an implicit ``forget_bias=1.0`` (the gates were reordered and the
+    ``+1`` folded into ``bias_ih`` when the checkpoint was converted).
 """
 from collections import namedtuple
 

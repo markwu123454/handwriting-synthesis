@@ -1,22 +1,22 @@
-"""PyTorch port of the TF1 handwriting-synthesis model (``rnn.py``).
+"""The handwriting-synthesis model.
 
 Provides:
   * :class:`HandwritingRNN` – the ``LSTMAttentionCell`` wrapped with a
     teacher-forced forward pass, the mixture-density negative-log-likelihood
     loss, and an autoregressive sampler (with optional priming).
-  * a small :class:`InjectedRNG` helper used by the verification harness to feed
-    identical randomness into two implementations.
-
-Only ``torch``/``numpy``/``drawing`` are required at inference time – the
-TensorFlow checkpoint is converted once, offline, by ``convert_weights.py``.
+  * a small :class:`InjectedRNG` helper for reproducible (seeded) sampling.
 """
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-import drawing
-from torch_rnn_cell import LSTMAttentionCell, LSTMAttentionState
+from . import drawing
+from .cell import LSTMAttentionCell, LSTMAttentionState
+
+DEFAULT_WEIGHTS = Path(__file__).resolve().parent / 'weights' / 'model-17900.pt'
 
 
 class InjectedRNG:
@@ -24,8 +24,7 @@ class InjectedRNG:
 
     ``arrays`` maps a name to a tensor of shape ``[num_draws, batch]``.  Each
     :meth:`draw` returns one row from every array and advances a shared cursor,
-    so two implementations that issue draws in the same order observe identical
-    samples.
+    giving deterministic, reproducible sampling.
     """
 
     def __init__(self, arrays):
@@ -161,10 +160,13 @@ class HandwritingRNN(nn.Module):
         return torch.stack(coords, dim=1)
 
 
-def load_model(checkpoint_path='checkpoints/model-17900.pt', device='cpu', **kwargs):
-    """Build the model and load converted weights."""
+def load_model(checkpoint_path=None, device='cpu', **kwargs):
+    """Build the model and load the pretrained weights.
+
+    ``checkpoint_path`` defaults to the weights bundled with the package.
+    """
     model = HandwritingRNN(**kwargs)
-    state = torch.load(checkpoint_path, map_location=device)
+    state = torch.load(checkpoint_path or DEFAULT_WEIGHTS, map_location=device)
     model.load_state_dict(state)
     model.to(device)
     model.eval()

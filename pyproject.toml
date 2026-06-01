@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "handwriting-synthesis"
+version = "1.0.0"
+description = "Handwriting synthesis with recurrent neural networks (Graves 2013), in PyTorch."
+readme = "readme.md"
+requires-python = ">=3.8"
+keywords = ["handwriting", "synthesis", "rnn", "lstm", "pytorch", "graves"]
+dependencies = [
+    "torch>=1.10",
+    "numpy>=1.16",
+    "scipy>=1.0",
+    "svgwrite>=1.1.12",
+]
+
+[project.optional-dependencies]
+viz = ["matplotlib>=2.1"]
+train = ["pandas>=0.22", "scikit-learn>=0.19.1"]
+
+[project.scripts]
+handwriting-synthesis = "handwriting_synthesis.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/markwu123454/handwriting-synthesis"
+
+[tool.setuptools]
+packages = ["handwriting_synthesis"]
+
+[tool.setuptools.package-data]
+handwriting_synthesis = ["weights/*.pt", "styles/*.npy"]

@@ -1,10 +1,9 @@
-from __future__ import print_function
 import os
 from xml.etree import ElementTree
 
 import numpy as np
 
-import drawing
+from . import drawing
 
 
 def get_stroke_sequence(filename):

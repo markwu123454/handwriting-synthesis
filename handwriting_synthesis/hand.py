@@ -1,17 +1,18 @@
-import os
+from pathlib import Path
 
 import numpy as np
 import torch
 import svgwrite
 
-import drawing
-import lyrics
-from torch_rnn import load_model
+from . import drawing
+from .model import load_model
+
+_STYLES_DIR = Path(__file__).resolve().parent / 'styles'
 
 
 class Hand(object):
 
-    def __init__(self, checkpoint_path='checkpoints/model-17900.pt', device=None):
+    def __init__(self, checkpoint_path=None, device=None):
         self.device = device or ('cuda' if torch.cuda.is_available() else 'cpu')
         self.nn = load_model(
             checkpoint_path=checkpoint_path,
@@ -56,8 +57,8 @@ class Hand(object):
 
         if styles is not None:
             for i, (cs, style) in enumerate(zip(lines, styles)):
-                x_p = np.load('styles/style-{}-strokes.npy'.format(style))
-                c_p = np.load('styles/style-{}-chars.npy'.format(style)).tobytes().decode('utf-8')
+                x_p = np.load(_STYLES_DIR / 'style-{}-strokes.npy'.format(style))
+                c_p = np.load(_STYLES_DIR / 'style-{}-chars.npy'.format(style)).tobytes().decode('utf-8')
 
                 c_p = str(c_p) + " " + cs
                 c_p = drawing.encode_ascii(c_p)
@@ -136,63 +137,3 @@ class Hand(object):
 
         dwg.save()
 
-
-if __name__ == '__main__':
-    hand = Hand()
-
-    # usage demo
-    lines = [
-        "Now this is a story all about how",
-        "My life got flipped turned upside down",
-        "And I'd like to take a minute, just sit right there",
-        "I'll tell you how I became the prince of a town called Bel-Air",
-    ]
-    biases = [.75 for i in lines]
-    styles = [9 for i in lines]
-    stroke_colors = ['red', 'green', 'black', 'blue']
-    stroke_widths = [1, 2, 1, 2]
-
-    hand.write(
-        filename='img/usage_demo.svg',
-        lines=lines,
-        biases=biases,
-        styles=styles,
-        stroke_colors=stroke_colors,
-        stroke_widths=stroke_widths
-    )
-
-    # demo number 1 - fixed bias, fixed style
-    lines = lyrics.all_star.split("\n")
-    biases = [.75 for i in lines]
-    styles = [12 for i in lines]
-
-    hand.write(
-        filename='img/all_star.svg',
-        lines=lines,
-        biases=biases,
-        styles=styles,
-    )
-
-    # demo number 2 - fixed bias, varying style
-    lines = lyrics.downtown.split("\n")
-    biases = [.75 for i in lines]
-    styles = np.cumsum(np.array([len(i) for i in lines]) == 0).astype(int)
-
-    hand.write(
-        filename='img/downtown.svg',
-        lines=lines,
-        biases=biases,
-        styles=styles,
-    )
-
-    # demo number 3 - varying bias, fixed style
-    lines = lyrics.give_up.split("\n")
-    biases = .2*np.flip(np.cumsum([len(i) == 0 for i in lines]), 0)
-    styles = [7 for i in lines]
-
-    hand.write(
-        filename='img/give_up.svg',
-        lines=lines,
-        biases=biases,
-        styles=styles,
-    )
