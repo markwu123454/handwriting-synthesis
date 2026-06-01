@@ -5,3 +5,8 @@ data/processed
 
 logs
 predictions
+
+__pycache__/
+*.pyc
+output.svg
+output.png

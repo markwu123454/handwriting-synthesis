@@ -1,42 +1,25 @@
 import os
-import logging
 
 import numpy as np
+import torch
 import svgwrite
 
 import drawing
 import lyrics
-from rnn import rnn
+from torch_rnn import load_model
 
 
 class Hand(object):
 
-    def __init__(self):
-        os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'
-        self.nn = rnn(
-            log_dir='logs',
-            checkpoint_dir='checkpoints',
-            prediction_dir='predictions',
-            learning_rates=[.0001, .00005, .00002],
-            batch_sizes=[32, 64, 64],
-            patiences=[1500, 1000, 500],
-            beta1_decays=[.9, .9, .9],
-            validation_batch_size=32,
-            optimizer='rms',
-            num_training_steps=100000,
-            warm_start_init_step=17900,
-            regularization_constant=0.0,
-            keep_prob=1.0,
-            enable_parameter_averaging=False,
-            min_steps_to_checkpoint=2000,
-            log_interval=20,
-            logging_level=logging.CRITICAL,
-            grad_clip=10,
+    def __init__(self, checkpoint_path='checkpoints/model-17900.pt', device=None):
+        self.device = device or ('cuda' if torch.cuda.is_available() else 'cpu')
+        self.nn = load_model(
+            checkpoint_path=checkpoint_path,
+            device=self.device,
             lstm_size=400,
             output_mixture_components=20,
-            attention_mixture_components=10
+            attention_mixture_components=10,
         )
-        self.nn.restore()
 
     def write(self, filename, lines, biases=None, styles=None, stroke_colors=None, stroke_widths=None):
         valid_char_set = set(drawing.alphabet)
@@ -66,15 +49,15 @@ class Hand(object):
         max_tsteps = 40*max([len(i) for i in lines])
         biases = biases if biases is not None else [0.5]*num_samples
 
-        x_prime = np.zeros([num_samples, 1200, 3])
-        x_prime_len = np.zeros([num_samples])
-        chars = np.zeros([num_samples, 120])
-        chars_len = np.zeros([num_samples])
+        x_prime = np.zeros([num_samples, 1200, 3], dtype=np.float32)
+        x_prime_len = np.zeros([num_samples], dtype=np.int64)
+        chars = np.zeros([num_samples, 120], dtype=np.int64)
+        chars_len = np.zeros([num_samples], dtype=np.int64)
 
         if styles is not None:
             for i, (cs, style) in enumerate(zip(lines, styles)):
                 x_p = np.load('styles/style-{}-strokes.npy'.format(style))
-                c_p = np.load('styles/style-{}-chars.npy'.format(style)).tostring().decode('utf-8')
+                c_p = np.load('styles/style-{}-chars.npy'.format(style)).tobytes().decode('utf-8')
 
                 c_p = str(c_p) + " " + cs
                 c_p = drawing.encode_ascii(c_p)
@@ -91,19 +74,24 @@ class Hand(object):
                 chars[i, :len(encoded)] = encoded
                 chars_len[i] = len(encoded)
 
-        [samples] = self.nn.session.run(
-            [self.nn.sampled_sequence],
-            feed_dict={
-                self.nn.prime: styles is not None,
-                self.nn.x_prime: x_prime,
-                self.nn.x_prime_len: x_prime_len,
-                self.nn.num_samples: num_samples,
-                self.nn.sample_tsteps: max_tsteps,
-                self.nn.c: chars,
-                self.nn.c_len: chars_len,
-                self.nn.bias: biases
-            }
+        # trim padding to the widest sequences actually used
+        max_c = int(chars_len.max())
+        chars = chars[:, :max_c]
+        device = self.device
+
+        sample_kwargs = dict(
+            chars=torch.from_numpy(chars).to(device),
+            chars_len=torch.from_numpy(chars_len).to(device),
+            num_samples=num_samples,
+            max_tsteps=max_tsteps,
+            bias=torch.tensor(np.asarray(biases, dtype=np.float32)).to(device),
         )
+        if styles is not None:
+            max_p = int(x_prime_len.max())
+            sample_kwargs['x_prime'] = torch.from_numpy(x_prime[:, :max_p, :]).to(device)
+            sample_kwargs['x_prime_len'] = torch.from_numpy(x_prime_len).to(device)
+
+        samples = self.nn.sample(**sample_kwargs).cpu().numpy()
         samples = [sample[~np.all(sample == 0.0, axis=1)] for sample in samples]
         return samples
 

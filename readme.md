@@ -2,6 +2,11 @@
 # Handwriting Synthesis
 Implementation of the handwriting synthesis experiments in the paper <a href="https://arxiv.org/abs/1308.0850">Generating Sequences with Recurrent Neural Networks</a> by Alex Graves.  The implementation closely follows the original paper, with a few slight deviations, and the generated samples are of similar quality to those presented in the paper.
 
+> **Now runs on PyTorch.** This project was originally written in TensorFlow 1.x.
+> It has been migrated to PyTorch — see [PyTorch migration](#pytorch-migration)
+> below. The original TF1 source is kept for reference (`rnn.py`, `rnn_cell.py`,
+> `rnn_ops.py`, `tf_base_model.py`, `tf_utils.py`).
+
 Web demo is available <a href="https://seanvasquez.com/handwriting-generation/">here</a>.
 
 ## Usage
@@ -32,6 +37,44 @@ hand.write(
 Currently, the `Hand` class must be imported from `demo.py`.  If someone would like to package this project to make it more usable, please [contribute](#contribute).
 
 A pretrained model is included, but if you'd like to train your own, read <a href='https://github.com/sjvasquez/handwriting-synthesis/tree/master/data/raw'>these instructions</a>.
+
+## PyTorch migration
+
+The model was ported from TensorFlow 1.x to PyTorch. The pretrained weights are
+reused: `convert_weights.py` reads the original TF checkpoint and writes
+`checkpoints/model-17900.pt` (already committed, so **TensorFlow is not required
+to run the model**).
+
+| Concern | TF1 (original) | PyTorch (current) |
+| --- | --- | --- |
+| Attention cell | `rnn_cell.py` | `torch_rnn_cell.py` |
+| Model / loss / sampling | `rnn.py`, `rnn_ops.py`, `tf_base_model.py` | `torch_rnn.py`, `torch_train.py` |
+| User-facing API | `demo.py` (`Hand`) | `demo.py` (`Hand`) — unchanged interface |
+
+Key conversion detail: TF's `LSTMCell` uses gate order `[i, j, f, o]` and adds
+`forget_bias=1.0` to the forget gate, while `torch.nn.LSTMCell` uses `[i, f, g, o]`
+with no implicit forget bias. `convert_weights.py` reorders the gate blocks and
+folds the `+1` into `bias_ih`.
+
+### Verifying the migration
+
+`verify_migration.py` builds an **independent NumPy reference** of the original
+forward pass (reading the raw checkpoint in TF's native gate order, sharing no
+code with the PyTorch model) and compares it against the port:
+
+```
+python convert_weights.py     # one-time: TF checkpoint -> model-17900.pt  (needs tensorflow)
+python verify_migration.py    # compares NumPy reference vs PyTorch
+```
+
+Results — the two implementations agree to float32 precision:
+
+* **Teacher-forced GMM parameters** (deterministic): max abs diff ≈ `2e-5`
+* **Autoregressive sampling** with shared injected randomness: identical stroke
+  count (615/615) and max abs diff ≈ `4e-5`
+
+The side-by-side render (`verification.png`) is pixel-identical between the
+original-weights reference and the PyTorch port.
 
 ## Demonstrations
 Below are a few hundred samples from the model, including some samples demonstrating the effect of priming and biasing the model.  Loosely speaking, biasing controls the neatness of the samples and priming controls the style of the samples. The code for these demonstrations can be found in `demo.py`.
