@@ -11,7 +11,7 @@ Basic usage::
     hand = Hand()
     hand.write(filename='output.svg', lines=['hello world'], biases=[0.75])
 """
-from .hand import Hand
+from .hand import Hand, save_strokes
 
-__all__ = ['Hand']
+__all__ = ['Hand', 'save_strokes']
 __version__ = '1.0.0'

@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +23,8 @@ class Hand(object):
             attention_mixture_components=10,
         )
 
-    def write(self, filename, lines, biases=None, styles=None, stroke_colors=None, stroke_widths=None):
+    @staticmethod
+    def _validate(lines):
         valid_char_set = set(drawing.alphabet)
         for line_num, line in enumerate(lines):
             if len(line) > 75:
@@ -42,8 +44,40 @@ class Hand(object):
                         ).format(char, line_num, valid_char_set)
                     )
 
+    def write(self, filename, lines, biases=None, styles=None, stroke_colors=None, stroke_widths=None):
+        self._validate(lines)
         strokes = self._sample(lines, biases=biases, styles=styles)
         self._draw(strokes, lines, filename, stroke_colors=stroke_colors, stroke_widths=stroke_widths)
+
+    def strokes(self, lines, biases=None, styles=None, as_offsets=False, denoise=False, align=False):
+        """Generate handwriting and return the raw stroke arrays (no SVG).
+
+        Returns a list with one ``float32`` array of shape ``[N, 3]`` per line.
+        Each row is ``(x, y, pen)`` in absolute coordinates, where ``pen`` is 1
+        at the final point of a stroke (a pen lift) and 0 otherwise.  Pass
+        ``as_offsets=True`` to get ``(dx, dy, pen)`` offsets instead.
+
+        Note: the third value is a binary pen-up / end-of-stroke flag, *not* pen
+        pressure.  This model is trained on the IAM online handwriting dataset,
+        which records the pen trajectory and pen lifts but no pressure.
+
+        ``denoise`` / ``align`` optionally apply the same smoothing / slant
+        correction used for the SVG output (coordinate mode only).
+        """
+        self._validate(lines)
+        sampled = self._sample(lines, biases=biases, styles=styles)
+        if as_offsets:
+            return sampled
+
+        result = []
+        for offsets in sampled:
+            coords = drawing.offsets_to_coords(offsets)
+            if denoise:
+                coords = drawing.denoise(coords)
+            if align:
+                coords[:, :2] = drawing.align(coords[:, :2])
+            result.append(coords.astype(np.float32))
+        return result
 
     def _sample(self, lines, biases=None, styles=None):
         num_samples = len(lines)
@@ -136,4 +170,36 @@ class Hand(object):
             initial_coord[1] -= line_height
 
         dwg.save()
+
+
+def save_strokes(filename, strokes):
+    """Save raw strokes (list of ``[N, 3]`` ``(x, y, pen)`` arrays) to disk.
+
+    The format is chosen from the file extension:
+      * ``.npz``  – one array per line (``arr_0``, ``arr_1``, ...)
+      * ``.npy``  – a single object array holding the list of arrays
+      * ``.csv``  – columns ``line,x,y,pen`` (lines concatenated)
+      * ``.json`` – a list of ``[[x, y, pen], ...]`` per line
+    """
+    ext = os.path.splitext(filename)[1].lower()
+    if ext == '.npz':
+        np.savez(filename, *strokes)
+    elif ext == '.npy':
+        np.save(filename, np.array(strokes, dtype=object), allow_pickle=True)
+    elif ext == '.csv':
+        import csv
+        with open(filename, 'w', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(['line', 'x', 'y', 'pen'])
+            for i, line_strokes in enumerate(strokes):
+                for x, y, pen in line_strokes:
+                    writer.writerow([i, float(x), float(y), int(pen)])
+    elif ext == '.json':
+        import json
+        with open(filename, 'w') as f:
+            json.dump([s.tolist() for s in strokes], f)
+    else:
+        raise ValueError(
+            "unsupported stroke format '{}'; use .npz, .npy, .csv, or .json".format(ext)
+        )
 

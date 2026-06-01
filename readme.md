@@ -53,9 +53,30 @@ Each line must be at most 75 characters and use the supported character set
 
 ```bash
 handwriting-synthesis "hello world" -o hello.svg --style 9 --bias 0.75
+handwriting-synthesis "hello world" --strokes hello.csv      # raw (x, y, pen)
 ```
 
 Runnable scripts are in [`examples/`](examples) (`usage.py`, `demos.py`).
+
+### Raw strokes
+
+Besides SVG, you can get the raw generated strokes:
+
+```python
+from handwriting_synthesis import Hand, save_strokes
+
+hand = Hand()
+strokes = hand.strokes(["hello world"], biases=[0.75], styles=[9])
+# strokes is a list (one [N, 3] float array per line); each row is (x, y, pen)
+save_strokes("hello.csv", strokes)        # or .npz / .npy / .json
+```
+
+Each point is `(x, y, pen)`. **`pen` is a binary end-of-stroke / pen-lift flag**
+(`1` at the last point of a stroke, `0` otherwise) — **not pen pressure**. The
+model is trained on the IAM online handwriting dataset, which records the pen
+trajectory and pen lifts but no pressure, so there is no pressure channel to
+emit. Use `as_offsets=True` for `(dx, dy, pen)` offsets, or `denoise=True` /
+`align=True` to apply the same smoothing / slant correction used for the SVG.
 
 ## How it works
 

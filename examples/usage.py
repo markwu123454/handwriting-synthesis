@@ -5,7 +5,7 @@ Install the package first, then run from the repo root::
     pip install -e .
     python examples/usage.py
 """
-from handwriting_synthesis import Hand
+from handwriting_synthesis import Hand, save_strokes
 
 
 def main():
@@ -30,6 +30,13 @@ def main():
         stroke_widths=stroke_widths,
     )
     print('wrote usage_demo.svg')
+
+    # raw strokes: a list of [N, 3] arrays, each row (x, y, pen)
+    # (pen is a binary pen-lift / end-of-stroke flag, not pressure)
+    strokes = hand.strokes(lines, biases=biases, styles=styles)
+    save_strokes('usage_strokes.npz', strokes)
+    print('wrote usage_strokes.npz  ({} lines, line 0 has shape {})'.format(
+        len(strokes), strokes[0].shape))
 
 
 if __name__ == '__main__':
